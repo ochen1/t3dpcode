@@ -6367,6 +6367,48 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           deletedAt: null,
         },
       });
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_turn_items (
+          turn_item_id, thread_id, ordinal, type, status, updated_at, payload_json
+        )
+        SELECT 'fork:' || turn_item_id, ${forkThreadId}, ordinal, type, status, updated_at,
+          json_set(payload_json, '$.id', 'fork:' || turn_item_id, '$.threadId', ${forkThreadId}, '$.runId', NULL)
+        FROM orchestration_v2_projection_turn_items WHERE thread_id = ${threadId}`;
+      const localCursor = encodeThreadHistoryCursor({
+        snapshotSequence: 0,
+        sourceThreadId: forkThreadId,
+        sourceItemId: `fork:turn-item:paged-scrollback:${itemCount - 1}`,
+        position: itemCount * 2,
+      });
+      const localForkPage = projectionStore.getThreadHistoryPage(
+        forkThreadId,
+        localCursor,
+        undefined,
+        false,
+        "deferred",
+      );
+      const localPage = yield* localForkPage.pipe(
+        Effect.provideService(Statement.CurrentTransformer, (statement) => {
+          const [query, params] = statement.compile();
+          if (params.includes(forkThreadId)) {
+            assert.notMatch(query, /WHERE item\.thread_id = \?\s+ORDER BY item\.ordinal ASC/);
+          }
+          return Effect.succeed(statement);
+        }),
+      );
+      const oldest = localPage.items[0]!;
+      assert.equal(
+        decodeThreadHistoryCursor(localPage.nextCursor!).p,
+        itemCount + 1 + oldest.item.ordinal,
+      );
+      const fullPage = yield* projectionStore.getThreadHistoryPage(
+        forkThreadId,
+        localCursor,
+        "absent-entry",
+        false,
+        "deferred",
+      );
+      assert.deepEqual(localPage, fullPage);
       const forkPage = () =>
         projectionStore.getTimelinePage(forkThreadId, { view: "activity", limit: 1 });
       const forkTotal = (yield* forkPage()).totalItems;

@@ -7182,6 +7182,54 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           ),
         );
 
+    const inheritedTimelineRows = (
+      thread: OrchestrationV2AppThread,
+      fork: NonNullable<ReturnType<typeof inheritedRunFork>>,
+      source: TimelineIndex,
+      inheritedRunIds: ReadonlyArray<RunId>,
+    ): Array<TimelineIndexRow> => {
+      const sourceRun = source.records.runs.find((run) => run.id === fork.runId);
+      let inherited: Array<TimelineIndexRow> = [];
+      if (sourceRun !== undefined) {
+        const ordinals = forkMemberRunOrdinals(source.records.runs, inheritedRunIds);
+        const isInheritedVisible = createInheritedTurnItemVisibility({
+          runs: source.records.runs,
+          attempts: source.records.attempts,
+          items: source.local.map((row) => row.item),
+        });
+        inherited = [
+          ...source.visible.filter(
+            (row) => row.item.threadId !== fork.threadId || row.item.type === "fork",
+          ),
+          ...source.local.filter(
+            (row) =>
+              isInheritedVisible(row.item) &&
+              isTurnItemAtOrBeforeRun({
+                historyOrigin: source.records.thread.historyOrigin,
+                itemRunId: row.item.runId,
+                runOrdinalById: ordinals,
+                sourceRunOrdinal: sourceRun.ordinal,
+              }),
+          ),
+        ].map((row) => ({ ...row, visibility: "inherited" }));
+      }
+      const marker = makeForkMarkerTurnItem({
+        targetProjection: { thread },
+        sourceThreadId: fork.threadId,
+        sourceRunId: fork.runId,
+      });
+      return [
+        ...inherited,
+        {
+          sourceThreadId: fork.threadId,
+          sourceItemId: marker.id,
+          visibility: "synthetic",
+          item: marker,
+          synthetic: marker,
+        },
+      ];
+    };
+
     const readTimelineIndex: (
       threadId: ThreadId,
       seen: ReadonlySet<ThreadId>,
@@ -7260,52 +7308,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           new Set([...seen, threadId]),
           includeAttempts,
         );
-        const sourceRun = source.records.runs.find((run) => run.id === fork.runId);
-        let inherited: Array<TimelineIndexRow> = [];
-        if (sourceRun !== undefined) {
-          const ordinals = forkMemberRunOrdinals(
-            source.records.runs,
-            yield* getForkSourceRunIds(threadId),
-          );
-          const isInheritedVisible = createInheritedTurnItemVisibility({
-            runs: source.records.runs,
-            attempts: source.records.attempts,
-            items: source.local.map((row) => row.item),
-          });
-          inherited = [
-            ...source.visible.filter(
-              (row) => row.item.threadId !== fork.threadId || row.item.type === "fork",
-            ),
-            ...source.local.filter(
-              (row) =>
-                isInheritedVisible(row.item) &&
-                isTurnItemAtOrBeforeRun({
-                  historyOrigin: source.records.thread.historyOrigin,
-                  itemRunId: row.item.runId,
-                  runOrdinalById: ordinals,
-                  sourceRunOrdinal: sourceRun.ordinal,
-                }),
-            ),
-          ].map((row) => ({ ...row, visibility: "inherited" }));
-        }
-        const marker = makeForkMarkerTurnItem({
-          targetProjection: records,
-          sourceThreadId: fork.threadId,
-          sourceRunId: fork.runId,
-        });
         return {
           records,
           threadIds: [threadId, ...source.threadIds],
           local,
           visible: [
-            ...inherited,
-            {
-              sourceThreadId: fork.threadId,
-              sourceItemId: marker.id,
-              visibility: "synthetic" as const,
-              item: marker,
-              synthetic: marker,
-            },
+            ...inheritedTimelineRows(
+              records.thread,
+              fork,
+              source,
+              yield* getForkSourceRunIds(threadId),
+            ),
             ...visible,
           ],
         };
@@ -7429,14 +7442,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       item,
     });
 
-    /**
-     * Reads parts of a thread's own timeline without indexing all of it. Null when callers read
-     * the full index instead: the thread shows fork ancestry, so its rows come from other threads,
-     * or a full index of this snapshot is cached already.
-     */
+    /** Timeline-position queries need the full fork index. History cursors identify their source thread. */
     const openLocalTimeline = Effect.fn("ProjectionStore.openLocalTimeline")(function* (
       threadId: ThreadId,
       includePersistentOutput = false,
+      allowLocalForkPage = false,
     ) {
       // A read that only the full index can answer left it cached, and it answers faster than
       // a window. The key is the one `readSnapshotTimelineIndex` uses.
@@ -7448,15 +7458,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         (yield* latestThreadEventSequence(threadId, cached.index.threadIds)) === cached.sequence
       )
         return null;
-      // Checked in SQL, so a fork loads no runs and no thread here before the full index does.
-      const ownRowsOnly = yield* sql`
-        SELECT 1 FROM orchestration_v2_projection_threads
-        WHERE thread_id = ${threadId}
-          AND NOT (json_extract(payload_json, '$.forkedFrom.type') IS 'run'
-            AND json_extract(payload_json, '$.lineage.sideChat') IS NOT 1)`;
-      if (ownRowsOnly.length === 0) return null;
       const records = yield* getThreadRecords(threadId, []);
-      if (inheritedRunFork(records.thread) !== null) return null;
+      const fork = inheritedRunFork(records.thread);
+      if (fork !== null && !allowLocalForkPage) return null;
       // Only these runs and attempts can hide rows, and their columns are all visibility reads.
       const [hidingRuns, superseded] = yield* Effect.all([
         sql<{ id: RunId; status: OrchestrationV2Run["status"] }>`
@@ -7557,6 +7561,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       });
       return {
         records,
+        fork,
         isVisible,
         hidden,
         visibleBefore,
@@ -7680,12 +7685,27 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         );
         const upper = ends.find((row) => row.turn_item_id === cursor.si)?.ordinal;
         if (upper === undefined) return null;
+        // A local page in a fork still needs positions in the combined timeline.
+        let inheritedCount = 0;
+        let inheritedUserTurn = false;
+        if (local.fork !== null) {
+          const source = yield* readSnapshotTimelineIndex(local.fork.threadId, false);
+          if (source.threadIds.includes(threadId)) return null;
+          const inherited = inheritedTimelineRows(
+            local.records.thread,
+            local.fork,
+            source,
+            yield* getForkSourceRunIds(threadId),
+          );
+          inheritedCount = inherited.length;
+          inheritedUserTurn = inherited.some((row) => isThreadHistoryUserTurn(row.item));
+        }
         /* Runs for each window this operation tries; the operation owns the span. */
         const indexFrom = Effect.fnUntraced(function* (
           items: ReadonlyArray<TimelineIndexItem>,
           from: number | null,
         ) {
-          const base = from === null ? 0 : yield* local.visibleBefore(from);
+          const base = inheritedCount + (from === null ? 0 : yield* local.visibleBefore(from));
           return items.filter(local.isVisible).map((item, offset): IndexedTimelineRow => ({
             ...localTimelineRow(item),
             position: base + offset,
@@ -7716,7 +7736,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           return {
             indexed,
             selection: yield* select(indexed),
-            olderUserTurn: olderUserTurn(local, lower),
+            olderUserTurn: inheritedUserTurn ? Effect.succeed(true) : olderUserTurn(local, lower),
             interruptRequests,
           };
         }
@@ -7780,7 +7800,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           const indexed = yield* indexFrom(items, lower);
           const end = indexed.findIndex(isCursorRow);
           if (end < 0) return null;
-          const older = lower === null ? Effect.succeed(false) : olderUserTurn(local, lower);
+          // Pages reaching the fork boundary need the inherited rows themselves.
+          if (lower === null && local.fork !== null) return null;
+          const older =
+            inheritedUserTurn || lower === null
+              ? Effect.succeed(inheritedUserTurn)
+              : olderUserTurn(local, lower);
           const prefix: ThreadHistoryPrefix | undefined =
             lower === null
               ? undefined
@@ -7834,7 +7859,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             // A jump to a target entry selects from the whole index.
             const local =
               (workMode === "work") === (throughEntryId !== undefined)
-                ? yield* openLocalTimeline(threadId, withWork)
+                ? yield* openLocalTimeline(threadId, withWork, true)
                 : null;
             const full =
               local === null ? yield* readSnapshotTimelineIndex(threadId, withWork) : null;
