@@ -4002,8 +4002,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               SELECT node_id FROM orchestration_v2_projection_provider_turns
               WHERE thread_id = ${threadId} AND status IN ('starting','running','waiting')
               UNION
-              SELECT parent.parent_node_id FROM orchestration_v2_projection_nodes AS parent
-              INNER JOIN retained ON parent.node_id = retained.node_id
+              -- Keep retained IDs on the outside so each ancestor costs one indexed lookup.
+              SELECT parent.parent_node_id FROM retained
+              CROSS JOIN orchestration_v2_projection_nodes AS parent ON parent.node_id = retained.node_id
               WHERE parent.thread_id = ${threadId} AND parent.parent_node_id IS NOT NULL
             )
             -- Sort IDs before fetching bodies, so large payloads never enter

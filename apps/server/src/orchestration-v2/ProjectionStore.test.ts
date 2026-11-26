@@ -10775,6 +10775,11 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         /nodes_live_idx/,
         JSON.stringify(retainedPlan),
       );
+      assert.match(
+        retainedPlan.find((detail) => detail.startsWith("SEARCH parent ")) ?? "",
+        /\bnode_id=\?/,
+        JSON.stringify(retainedPlan),
+      );
       assert.lengthOf(
         statements.filter((statement) => statement.includes("SELECT node.payload_json")),
         1,
