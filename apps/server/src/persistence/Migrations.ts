@@ -137,6 +137,12 @@ import Migration0116 from "./Migrations/116_ForkHistoryMembership.ts";
 import Migration0117 from "./Migrations/117_WorkflowMailSender.ts";
 import Migration0118 from "./Migrations/118_WorkflowPools.ts";
 import Migration0119 from "./Migrations/119_WorkflowRunSubject.ts";
+import Migration0120 from "./Migrations/120_PeerLinkReachabilityErrors.ts";
+import Migration0121 from "./Migrations/121_AgentFeedbackErrorCode.ts";
+import Migration0122 from "./Migrations/122_WorkflowOpenedRunReceipts.ts";
+import Migration0123 from "./Migrations/123_WorkflowRunTagIndex.ts";
+import Migration0124 from "./Migrations/124_PullRequestThreadIndex.ts";
+import Migration0125 from "./Migrations/125_WorkflowRunReferenceLookup.ts";
 
 import RepairForkProjectionIndexesMigration from "./Migrations/105_RepairForkProjectionIndexes.ts";
 
@@ -267,6 +273,12 @@ const migrationEntries = [
   [124, "WorkflowMailSender", Migration0117],
   [125, "WorkflowPools", Migration0118],
   [126, "WorkflowRunSubject", Migration0119],
+  [127, "PeerLinkReachabilityErrors", Migration0120],
+  [128, "AgentFeedbackErrorCode", Migration0121],
+  [129, "WorkflowOpenedRunReceipts", Migration0122],
+  [130, "WorkflowRunTagIndex", Migration0123],
+  [131, "PullRequestThreadIndex", Migration0124],
+  [132, "WorkflowRunReferenceLookup", Migration0125],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

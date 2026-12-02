@@ -129,9 +129,9 @@ export function ExternalConversationImportRouteScreen() {
   );
   const environmentLabel =
     environments.find((environment) => environment.environmentId === environmentId)?.label ??
-    gt("Environment");
+    gt`Environment`;
   const projectLabel =
-    environmentProjects.find((project) => project.id === projectId)?.title ?? gt("Project");
+    environmentProjects.find((project) => project.id === projectId)?.title ?? gt`Project`;
 
   const openThread = useCallback(
     (threadId: ThreadId) => {
@@ -261,7 +261,7 @@ export function ExternalConversationImportRouteScreen() {
           }}
         >
           <ControlPill
-            accessibilityLabel={gt("Choose import environment")}
+            accessibilityLabel={gt`Choose import environment`}
             icon="server.rack"
             label={environmentLabel}
             variant="pill"
@@ -276,7 +276,7 @@ export function ExternalConversationImportRouteScreen() {
           }}
         >
           <ControlPill
-            accessibilityLabel={gt("Choose target project")}
+            accessibilityLabel={gt`Choose target project`}
             disabled={environmentProjects.length === 0}
             icon="folder"
             label={projectLabel}
@@ -292,12 +292,12 @@ export function ExternalConversationImportRouteScreen() {
           type="monochrome"
         />
         <TextInput
-          accessibilityLabel={gt("Search external conversations")}
+          accessibilityLabel={gt`Search external conversations`}
           autoCapitalize="none"
           autoCorrect={false}
           className="flex-1 py-2 text-base text-foreground"
           onChangeText={setSearchQuery}
-          placeholder={gt("Search conversations")}
+          placeholder={gt`Search conversations`}
           placeholderTextColorClassName="accent-placeholder"
           value={searchQuery}
         />
@@ -320,31 +320,29 @@ export function ExternalConversationImportRouteScreen() {
   ) : conversationQuery.error ? (
     <View className="items-center gap-3 py-12">
       <Text className="text-center text-sm text-danger">{conversationQuery.error}</Text>
-      <ControlPill label={gt("Try again")} onPress={conversationQuery.refresh} variant="pill" />
+      <ControlPill label={gt`Try again`} onPress={conversationQuery.refresh} variant="pill" />
     </View>
   ) : (
     <View className="items-center gap-2 px-6 py-12">
       <Text className="text-center text-lg font-t3-bold text-foreground">
         {environments.length === 0
-          ? gt("No compatible environment")
+          ? gt`No compatible environment`
           : searchQuery.trim()
-            ? gt("No matching conversations")
-            : gt("No conversations found")}
+            ? gt`No matching conversations`
+            : gt`No conversations found`}
       </Text>
       <Text className="text-center text-sm leading-relaxed text-foreground-muted">
         {environments.length === 0
-          ? gt(
-              "Connect to an updated T3 Code environment with a configured Claude Code or Codex provider.",
-            )
+          ? gt`Connect to an updated T3 Code environment with a configured Claude Code or Codex provider.`
           : searchQuery.trim()
-            ? gt("Try a different search.")
-            : gt("No Claude Code or Codex history was found on this environment.")}
+            ? gt`Try a different search.`
+            : gt`No Claude Code or Codex history was found on this environment.`}
       </Text>
     </View>
   );
 
   return (
-    <SettingsScreen title={gt("Import Conversations")}>
+    <SettingsScreen title={gt`Import Conversations`}>
       <LegendList
         renderScrollComponent={NativeScrollView}
         className="flex-1"
