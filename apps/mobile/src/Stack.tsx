@@ -193,6 +193,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsAbout: msg("About"),
   SettingsEnvironmentNew: msg("Add Environment"),
   SettingsArchive: msg({ context: "noun, settings page of archived threads" })`Archive`,
+  SettingsImportConversations: msg`Import Conversations`,
   SettingsNavigation: msg("Navigation tabs"),
   SettingsThreadRows: msg("Thread rows"),
   SettingsAppearance: msg("Appearance"),
