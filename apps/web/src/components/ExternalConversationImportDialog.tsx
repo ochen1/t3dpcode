@@ -170,7 +170,7 @@ export function ExternalConversationImportDialog({
   return (
     <div className="flex h-[min(620px,calc(100vh-5rem))] flex-col">
       <div className="flex items-start gap-3 border-b px-4 py-3">
-        <Button aria-label={gt("Back to commands")} size="icon-sm" variant="ghost" onClick={onBack}>
+        <Button aria-label={gt`Back to commands`} size="icon-sm" variant="ghost" onClick={onBack}>
           <ArrowLeftIcon />
         </Button>
         <div className="min-w-0 flex-1">
@@ -194,7 +194,7 @@ export function ExternalConversationImportDialog({
             setError(null);
           }}
         >
-          <SelectTrigger aria-label={gt("Import from environment")} size="sm">
+          <SelectTrigger aria-label={gt`Import from environment`} size="sm">
             <SelectValue />
           </SelectTrigger>
           <SelectPopup>
@@ -210,7 +210,7 @@ export function ExternalConversationImportDialog({
             <SearchIcon />
           </InputGroupAddon>
           <InputGroupInput
-            placeholder={gt("Search conversations")}
+            placeholder={gt`Search conversations`}
             value={query}
             onChange={(event) => setQuery(event.currentTarget.value)}
           />
@@ -239,10 +239,10 @@ export function ExternalConversationImportDialog({
           ) : visibleConversations.length === 0 ? (
             <div className="p-10 text-center text-muted-foreground text-sm">
               {environmentItems.length === 0
-                ? gt("No connected environment supports conversation imports.")
+                ? gt`No connected environment supports conversation imports.`
                 : query.trim()
-                  ? gt("No conversations match your search.")
-                  : gt("No Claude Code or Codex conversations were found on this environment.")}
+                  ? gt`No conversations match your search.`
+                  : gt`No Claude Code or Codex conversations were found on this environment.`}
             </div>
           ) : (
             visibleConversations.map((conversation) => {
@@ -313,7 +313,7 @@ export function ExternalConversationImportDialog({
             items={projectItems}
             onValueChange={(value) => setProjectId(value as ProjectId)}
           >
-            <SelectTrigger aria-label={gt("Target project")} className="min-w-0 flex-1" size="sm">
+            <SelectTrigger aria-label={gt`Target project`} className="min-w-0 flex-1" size="sm">
               <SelectValue />
             </SelectTrigger>
             <SelectPopup>
@@ -341,7 +341,7 @@ export function ExternalConversationImportDialog({
             ) : (
               <DownloadIcon />
             )}
-            {selectedConversation?.importedThreadId ? gt("Open") : gt("Import")}
+            {selectedConversation?.importedThreadId ? gt`Open` : gt`Import`}
           </Button>
         </div>
         {error ? <p className="text-destructive text-xs">{error}</p> : null}

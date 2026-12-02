@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -61,6 +62,7 @@ const transcript = [
 const database = SqlitePersistence.layerMemory;
 const layer = Layer.mergeAll(RuntimeLayer.layerEventSink, ProjectionStore.layer).pipe(
   Layer.provide(database),
+  Layer.provide(NodeCrypto.layerDigest),
 );
 
 it.effect("projects imported text and tools, preserving the native continuation head", () =>
