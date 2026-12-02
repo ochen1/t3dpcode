@@ -144,7 +144,7 @@ it.effect.each(["message", "thread"])(
   (corrupt) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 68 });
+      yield* runMigrations({ toMigrationInclusive: 74 });
       const timestamp = "2026-09-01T00:00:00.000Z";
       yield* sql`
         INSERT INTO orchestration_v2_projection_threads (
@@ -166,6 +166,8 @@ it.effect.each(["message", "thread"])(
         )
       `;
       if (corrupt === "message") {
+        // Seed legacy corruption that the fork's authored-message index rejects on insert.
+        yield* sql`DROP INDEX orchestration_v2_projection_messages_latest_user_authored_idx`;
         yield* sql`
           INSERT INTO orchestration_v2_projection_messages (
             message_id, thread_id, role, streaming, created_at, updated_at, payload_json
@@ -175,8 +177,8 @@ it.effect.each(["message", "thread"])(
             ('corrupt-user', 'thread-1', 'user', 0, ${timestamp}, ${timestamp}, '{not json')
         `;
       }
-      yield* runMigrations({ toMigrationInclusive: 99 });
-      // Migration 100's index still stops on a damaged user message, a separate fix.
+      yield* runMigrations({ toMigrationInclusive: 106 });
+      // The TurnStartReadIndexes migration still stops on a damaged user message.
       yield* sql`DELETE FROM orchestration_v2_projection_messages WHERE message_id = 'corrupt-user'`;
       yield* runMigrations();
       const indexed = () =>
