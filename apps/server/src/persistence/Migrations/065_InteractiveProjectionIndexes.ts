@@ -16,7 +16,7 @@ export default Effect.gen(function* () {
   yield* sql`
     CREATE INDEX IF NOT EXISTS orchestration_v2_projection_turn_items_message_order_idx
     ON orchestration_v2_projection_turn_items(thread_id, json_extract(payload_json, '$.messageId'), ordinal)
-    WHERE type IN ('user_message', 'assistant_message')
+    WHERE type IN ('user_message', 'assistant_message') AND json_valid(payload_json)
   `;
   yield* sql`
     CREATE INDEX IF NOT EXISTS orchestration_v2_projection_turn_items_waiting_secret_idx
@@ -26,7 +26,7 @@ export default Effect.gen(function* () {
   yield* sql`
     CREATE INDEX IF NOT EXISTS orchestration_v2_projection_messages_latest_user_authored_idx
     ON orchestration_v2_projection_messages(thread_id, updated_at DESC, message_id DESC)
-    WHERE role = 'user' AND json_extract(payload_json, '$.createdBy') = 'user'
+    WHERE role = 'user' AND json_valid(payload_json) AND json_extract(payload_json, '$.createdBy') = 'user'
   `;
   yield* sql`
     CREATE INDEX IF NOT EXISTS orchestration_v2_projection_runs_activity_idx
@@ -37,6 +37,6 @@ export default Effect.gen(function* () {
     ON orchestration_v2_projection_runs(thread_id, (completed_at IS NULL) DESC,
       completed_at DESC, ordinal DESC, run_id DESC)
     WHERE status <> 'queued'
-      AND NOT (status = 'cancelled' AND json_extract(payload_json, '$.startedAt') IS NULL)
+      AND NOT (status = 'cancelled' AND json_valid(payload_json) AND json_extract(payload_json, '$.startedAt') IS NULL)
   `;
 });

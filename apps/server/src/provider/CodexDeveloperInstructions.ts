@@ -25,6 +25,7 @@ export interface T3CodeToolAvailability {
   readonly browser: boolean;
   readonly device: boolean;
   readonly nativeSubagents?: boolean;
+  readonly homeWidgets?: boolean;
 }
 
 const normalizeAvailability = (
@@ -59,7 +60,10 @@ export function buildCodexAdditionalContext(
   return {
     t3_code_chat_history: { kind: "application", value: T3_CODE_CHAT_HISTORY_INSTRUCTIONS },
     ...Object.fromEntries(
-      t3CodeOrchestrationSections(availability.nativeSubagents).map((section, index) => [
+      t3CodeOrchestrationSections(availability.nativeSubagents, {
+        themeRouting: true,
+        widgetRouting: availability.homeWidgets === true,
+      }).map((section, index) => [
         `t3_code_orchestration_${String(index + 1).padStart(2, "0")}`,
         { kind: "application" as const, value: section },
       ]),

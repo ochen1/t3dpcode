@@ -1,7 +1,7 @@
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { LegendList } from "@legendapp/list/react-native";
-import { msg, T, useGT } from "gt-react-native";
-import { m } from "../../i18n/messages";
+import { msg, T, useGT, useMessages } from "gt-react-native";
+import type { MessageResolver } from "../../i18n/messages";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import type { MenuAction } from "@react-native-menu/menu";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -32,7 +32,7 @@ function conversationKey(conversation: ExternalConversationSummary): string {
   return `${conversation.providerInstanceId}\u0000${conversation.externalThreadId}`;
 }
 
-function errorMessage(value: unknown): string {
+function errorMessage(value: unknown, m: MessageResolver): string {
   return value instanceof Error && value.message.trim().length > 0
     ? value.message
     : m(msg("The conversation could not be imported."));
@@ -40,6 +40,7 @@ function errorMessage(value: unknown): string {
 
 export function ExternalConversationImportRouteScreen() {
   const gt = useGT();
+  const m = useMessages();
   const selectDetail = useSelectWorkspaceDetail();
   const insets = useSafeAreaInsets();
   const projects = useProjects();
@@ -162,12 +163,12 @@ export function ExternalConversationImportRouteScreen() {
       });
       setImportingKey(null);
       if (result._tag === "Failure") {
-        setImportError(errorMessage(squashAtomCommandFailure(result)));
+        setImportError(errorMessage(squashAtomCommandFailure(result), m));
         return;
       }
       openThread(result.value.threadId);
     },
-    [environmentId, importConversation, importingKey, openThread, projectId],
+    [environmentId, importConversation, importingKey, m, openThread, projectId],
   );
 
   const renderConversation = useCallback(

@@ -5,22 +5,18 @@ import {
   GUEST_MESSAGE_MAX_ATTACHMENTS,
   GUEST_SHARE_PARAM,
   GuestStreamEvent,
-  isProviderSendTurnSupportedImageMimeType,
   type GuestMessageId,
   type GuestShareView,
   type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2TurnItem,
   type ThreadGuestMessage,
 } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { imageMimeType } from "@t3tools/shared/image";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
-import {
-  EMPTY_THREAD_HISTORY_META,
-  applyHistoryPageMeta,
-  type ThreadHistoryMeta,
-} from "@t3tools/client-runtime/state/thread-history-merge";
+import type { MessageResolver } from "~/i18n/messages";
 import {
   applyThreadHistoryPage,
   applyThreadStreamItem,
@@ -32,8 +28,6 @@ import * as Schema from "effect/Schema";
 
 export interface GuestStreamState extends ThreadStreamState {
   readonly view: GuestShareView | null;
-  readonly history: ThreadHistoryMeta;
-  readonly historyGeneration: number;
   readonly ended: boolean;
   /**
    * Messages this page saw waiting that have no transcript row yet. Survives reconnects, and a
@@ -45,8 +39,6 @@ export interface GuestStreamState extends ThreadStreamState {
 export const initialGuestStreamState: GuestStreamState = {
   ...initialThreadStreamState,
   view: null,
-  history: EMPTY_THREAD_HISTORY_META,
-  historyGeneration: 0,
   ended: false,
   awaitingRowIds: new Set(),
 };
@@ -61,6 +53,26 @@ function withPendingFrom(
   const pending = view.messages.filter((message) => message.status === "pending");
   if (pending.every((message) => awaiting.has(message.id))) return awaiting;
   return new Set([...awaiting, ...pending.map((message) => message.id)]);
+}
+
+/** A snapshot keeps each queued run's message, so a page opened while one waits learns of it. */
+function withQueuedFrom(
+  awaiting: ReadonlySet<GuestMessageId>,
+  projection: OrchestrationV2ThreadProjection,
+): ReadonlySet<GuestMessageId> {
+  const queuedRunIds = new Set(
+    projection.runs.filter((run) => run.status === "queued").map((run) => run.id),
+  );
+  const queued = projection.messages.flatMap((message) => {
+    const id = message.context?.guest?.guestMessageId;
+    return id !== undefined &&
+      !awaiting.has(id) &&
+      message.runId !== null &&
+      queuedRunIds.has(message.runId)
+      ? [id]
+      : [];
+  });
+  return queued.length === 0 ? awaiting : new Set([...awaiting, ...queued]);
 }
 
 function withoutPlaced(
@@ -85,13 +97,12 @@ const decodeGuestStreamEvent = Schema.decodeUnknownOption(
 export const parseGuestStreamEvent = (data: string): GuestStreamEvent | null =>
   Option.getOrNull(decodeGuestStreamEvent(data));
 
-export type GuestStreamAction =
-  | GuestStreamEvent
-  | ({ readonly cursor: string; readonly generation: number } & (
-      | { readonly type: "history-start" }
-      | { readonly type: "history-page"; readonly page: OrchestrationV2ThreadHistoryPage }
-      | { readonly type: "history-error"; readonly error: string }
-    ));
+/** A page of older turns, fetched from `cursor`. */
+export type GuestHistoryPageLoaded = {
+  readonly type: "history-page";
+  readonly cursor: string;
+  readonly page: OrchestrationV2ThreadHistoryPage;
+};
 
 /**
  * Applies the share's stream: its thread items go through the reducer every stream-only view of a
@@ -99,35 +110,21 @@ export type GuestStreamAction =
  */
 export function applyGuestStreamEvent(
   state: GuestStreamState,
-  event: GuestStreamAction,
+  event: GuestStreamEvent | GuestHistoryPageLoaded,
 ): GuestStreamState {
-  if (
-    event.type === "history-start" ||
-    event.type === "history-page" ||
-    event.type === "history-error"
-  ) {
-    if (
-      state.ended ||
-      state.projection === null ||
-      event.cursor !== state.history.historyCursor ||
-      event.generation !== state.historyGeneration
-    )
-      return state;
-    if (event.type === "history-start")
-      return { ...state, history: { ...state.history, loading: true, error: null } };
-    if (event.type === "history-error")
-      return { ...state, history: { ...state.history, loading: false, error: event.error } };
-    return {
-      ...state,
-      ...applyThreadHistoryPage(state, event.cursor, event.page),
-      history: applyHistoryPageMeta(state.history, event.page),
-      awaitingRowIds: withoutPlaced(
-        state.awaitingRowIds,
-        event.page.items.map((row) => row.item),
-      ),
-    };
-  }
   switch (event.type) {
+    case "history-page": {
+      const next = applyThreadHistoryPage(state, event.cursor, event.page);
+      if (next === state) return state;
+      return {
+        ...state,
+        ...next,
+        awaitingRowIds: withoutPlaced(
+          state.awaitingRowIds,
+          event.page.items.map((row) => row.item),
+        ),
+      };
+    }
     case "view":
       // The page follows the share it names; a view of another one means the link changed.
       if (state.view !== null && state.view.shareId !== event.view.shareId) {
@@ -147,21 +144,14 @@ export function applyGuestStreamEvent(
           : event.item.kind === "event" && event.item.event.type === "turn-item.updated"
             ? [event.item.event.payload]
             : [];
+      const awaiting =
+        event.item.kind === "snapshot" && next.projection !== null
+          ? withQueuedFrom(state.awaitingRowIds, next.projection)
+          : state.awaitingRowIds;
       return {
         ...state,
         ...next,
-        ...(event.item.kind === "snapshot"
-          ? {
-              historyGeneration: state.historyGeneration + 1,
-              history: {
-                ...EMPTY_THREAD_HISTORY_META,
-                historyCursor: next.historyCursor,
-                hasMoreHistory: event.item.hasMoreHistory === true,
-                latestLocalTurnOrdinal: event.item.latestLocalTurnOrdinal ?? null,
-              },
-            }
-          : {}),
-        awaitingRowIds: withoutPlaced(state.awaitingRowIds, placed),
+        awaitingRowIds: withoutPlaced(awaiting, placed),
       };
     }
     case "ended":
@@ -193,7 +183,7 @@ export function unplacedGuestMessages(
 export function formatGuestExpiry(
   expiresAt: string,
   nowMs: number,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   const remainingMs = Date.parse(expiresAt) - nowMs;
   if (remainingMs <= 0) return resolve(msg("Expired"));
@@ -226,7 +216,7 @@ export const guestMediaUrl = (shareId: string, path: string) =>
  */
 export function guestFilesProblem(
   files: ReadonlyArray<Pick<File, "type" | "size">>,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string | null {
   if (files.length > GUEST_MESSAGE_MAX_ATTACHMENTS) {
     return resolve(
@@ -240,7 +230,7 @@ export function guestFilesProblem(
     (file) =>
       file.size === 0 ||
       (file.type.toLowerCase().startsWith("image/") &&
-        !isProviderSendTurnSupportedImageMimeType(file.type)),
+        imageMimeType({ name: "", mimeType: file.type }) === null),
   );
   return unsupported
     ? resolve(msg("This file cannot be attached. Images must be PNG, JPEG, GIF, or WebP."))

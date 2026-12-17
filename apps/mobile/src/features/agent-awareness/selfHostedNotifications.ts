@@ -1,5 +1,4 @@
-import { msg } from "gt-react-native";
-import { m } from "../../i18n/messages";
+import { getMessages, msg } from "gt-react-native";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { AppState, Platform } from "react-native";
@@ -82,9 +81,10 @@ export async function refreshSelfHostedNotificationRegistration(): Promise<void>
     setStatus("unsupported");
     return;
   }
-  const [deviceId, token] = await Promise.all([
+  const [deviceId, token, m] = await Promise.all([
     loadOrCreateAgentAwarenessDeviceId(),
     Notifications.getExpoPushTokenAsync({ projectId: easProjectId }),
+    getMessages(),
   ]);
   await Promise.all(
     [...connections.values()].map((connection) =>

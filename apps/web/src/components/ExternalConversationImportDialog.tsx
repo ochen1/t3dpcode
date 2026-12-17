@@ -9,12 +9,12 @@ import type {
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeftIcon, CheckIcon, DownloadIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
-import { msg, T, useGT } from "gt-react";
-import { m } from "../i18n/messages";
+import { msg, T, useGT, useMessages } from "gt-react";
+import type { MessageResolver } from "../i18n/messages";
 
 import { orchestrationEnvironment } from "../state/orchestration";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
-import { useProjects, useServerConfigs, useThreadShells } from "../state/entities";
+import { useProjects, useServerConfigs, useVisibleThreadShells } from "../state/entities";
 import { useEnvironmentQuery } from "../state/query";
 import { useAtomCommand } from "../state/use-atom-command";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
@@ -31,7 +31,7 @@ function conversationKey(conversation: ExternalConversationSummary): string {
   return `${conversation.providerInstanceId}\u0000${conversation.externalThreadId}`;
 }
 
-function errorMessage(value: unknown): string {
+function errorMessage(value: unknown, m: MessageResolver): string {
   return value instanceof Error && value.message.trim().length > 0
     ? value.message
     : m(msg("The conversation could not be imported."));
@@ -45,10 +45,11 @@ export function ExternalConversationImportDialog({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const navigate = useNavigate();
   const projects = useProjects();
   const serverConfigs = useServerConfigs();
-  const threads = useThreadShells();
+  const threads = useVisibleThreadShells();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { environments } = useEnvironments();
   const routeTarget = useParams({
@@ -161,7 +162,7 @@ export function ExternalConversationImportDialog({
     });
     setImportingKey(null);
     if (result._tag === "Failure") {
-      setError(errorMessage(squashAtomCommandFailure(result)));
+      setError(errorMessage(squashAtomCommandFailure(result), m));
       return;
     }
     await navigateToThread(result.value.threadId);

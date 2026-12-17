@@ -12,6 +12,10 @@ export const RelayObservability = Effect.succeed({
   workerIngestToken: { token: Output.asOutput(Redacted.make("")) },
   mobileIngestToken: { token: Output.asOutput(Redacted.make("")) },
   clientIngestToken: { token: Output.asOutput(Redacted.make("")) },
+  analyticsToken: {
+    accountId: Effect.succeed(Effect.succeed("")),
+    value: Effect.succeed(Effect.succeed(Redacted.make(""))),
+  },
 });
 
 export const withSpanAttributes =

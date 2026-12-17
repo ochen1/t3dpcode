@@ -1,7 +1,9 @@
-import { resolveSidebarThreadStatus, type SidebarThreadStatus } from "./components/Sidebar.logic";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { SidebarThreadSummary } from "./types";
 
-export type AgentCompletionThreadSnapshot = Parameters<typeof resolveSidebarThreadStatus>[0] &
+type SidebarThreadStatus = ReturnType<typeof resolveThreadListStatus>;
+
+export type AgentCompletionThreadSnapshot = Parameters<typeof resolveThreadListStatus>[0] &
   Pick<SidebarThreadSummary, "environmentId" | "id" | "latestRun">;
 
 export interface AgentCompletionSnapshotEntry {
@@ -17,7 +19,7 @@ export function collectAgentCompletionSnapshot(
   const snapshot = new Map<string, AgentCompletionSnapshotEntry>();
   for (const thread of threads) {
     snapshot.set(`${thread.environmentId}\u0000${thread.id}`, {
-      status: resolveSidebarThreadStatus(thread),
+      status: resolveThreadListStatus(thread),
       completed: thread.latestRun?.status === "completed" && thread.latestRun.completedAt !== null,
     });
   }
