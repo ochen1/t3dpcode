@@ -495,6 +495,8 @@ const FIRST_V2_MIGRATION_ID = 55;
 const manifestNames = new Map<number, string>(migrationManifest);
 export const BUILD_MIGRATION_HEAD = Math.max(...migrationManifest.map(([id]) => id));
 type MigrationRow = { readonly id: number; readonly name: string };
+// An older fork build recorded this migration at 68 before it moved to 73; both rows exist.
+const FORK_LEGACY_MIGRATIONS = new Set(["68:ThreadSnapshotMetadataIndexes"]);
 
 // A track switch is safe only when this build knows the recorded V2 history. Older
 // databases can have site-local migrations before V2, so those remain warnings.
@@ -503,7 +505,10 @@ export function checkMigrationHistory(
   throughId = BUILD_MIGRATION_HEAD,
 ) {
   const unknown = recorded.findLast(
-    ({ id }) => id >= FIRST_V2_MIGRATION_ID && !manifestNames.has(id),
+    ({ id, name }) =>
+      id >= FIRST_V2_MIGRATION_ID &&
+      !manifestNames.has(id) &&
+      !FORK_LEGACY_MIGRATIONS.has(`${id}:${name}`),
   );
   if (unknown) {
     return {
