@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { EnvironmentId, ThreadId, RunId, ProviderInstanceId } from "@t3tools/contracts";
+import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   collectAgentCompletionSnapshot,
   hasNewAgentCompletion,

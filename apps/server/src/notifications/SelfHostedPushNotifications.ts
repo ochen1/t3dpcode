@@ -1,4 +1,5 @@
-import type { SelfHostedPushDeviceRegistration, ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { SelfHostedPushDeviceRegistration } from "@t3tools/contracts/environmentHttp";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Context from "effect/Context";

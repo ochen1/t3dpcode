@@ -4,13 +4,10 @@ import { msg, T, useGT, useMessages } from "gt-react-native";
 import type { MessageResolver } from "../../i18n/messages";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import type { MenuAction } from "@react-native-menu/menu";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  ExternalConversationSummary,
-  ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ExternalConversationSummary } from "@t3tools/contracts/externalConversation";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,7 +18,6 @@ import { ControlPill } from "../../components/ui/ControlPill";
 import { Menu } from "../../components/ui/Menu";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { relativeTime } from "../../lib/time";
 import { useProjects, useServerConfigs } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
@@ -195,7 +191,7 @@ export function ExternalConversationImportRouteScreen() {
                 {conversation.title}
               </Text>
               <Text className="text-xs tabular-nums text-foreground-tertiary">
-                {relativeTime(conversation.updatedAt)}
+                {formatCompactRelativeTime(conversation.updatedAt, m)}
               </Text>
             </View>
             <Text className="text-sm text-foreground-muted" numberOfLines={2}>
@@ -237,7 +233,7 @@ export function ExternalConversationImportRouteScreen() {
         </Pressable>
       );
     },
-    [handleConversationPress, importingKey, projectId],
+    [handleConversationPress, importingKey, m, projectId],
   );
 
   const listHeader = (

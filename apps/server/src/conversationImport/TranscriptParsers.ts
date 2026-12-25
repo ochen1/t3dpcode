@@ -1,4 +1,4 @@
-import { EventId, MessageId, TurnId } from "@t3tools/contracts";
+import { EventId, MessageId, TurnId } from "@t3tools/contracts/baseSchemas";
 interface OrchestrationMessage {
   readonly id: MessageId;
   readonly role: "user" | "assistant";

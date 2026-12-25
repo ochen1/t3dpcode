@@ -1,9 +1,7 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  ClaudeSettings,
-  CodexSettings,
-  DEFAULT_MODEL_BY_PROVIDER,
   ExternalConversationImportError,
   type ExternalConversationImportInput,
   type ExternalConversationImportResult,
@@ -11,12 +9,15 @@ import {
   type ExternalConversationListResult,
   type ExternalConversationProvider,
   type ExternalConversationSummary,
-  type ModelSelection,
-  type ProviderInstanceEnvironment,
+} from "@t3tools/contracts/externalConversation";
+import { DEFAULT_MODEL_BY_PROVIDER } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
   ProviderDriverKind,
   ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+  type ProviderInstanceEnvironment,
+} from "@t3tools/contracts/providerInstance";
+import { ClaudeSettings, CodexSettings } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

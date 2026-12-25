@@ -1,4 +1,4 @@
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 
 function serviceTier(selection: ModelSelection) {
   return selection.options?.find((option) => option.id === "serviceTier")?.value ?? "default";

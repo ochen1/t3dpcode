@@ -1,17 +1,19 @@
 import {
   EventId,
   TurnItemId,
-  ProviderDriverKind,
-  type ExternalConversationProvider,
-  type ModelSelection,
   type ProjectId,
   type ProviderThreadId,
   type ThreadId,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ExternalConversationProvider } from "@t3tools/contracts/externalConversation";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2DomainEvent,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { externalConversationRuns } from "./externalConversationRuns.ts";
 import { nativeConversationThread } from "./nativeConversationThread.ts";
 import * as DateTime from "effect/DateTime";

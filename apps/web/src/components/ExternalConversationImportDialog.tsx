@@ -1,11 +1,8 @@
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  ExternalConversationSummary,
-  ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ExternalConversationSummary } from "@t3tools/contracts/externalConversation";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeftIcon, CheckIcon, DownloadIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
@@ -18,7 +15,6 @@ import { useProjects, useServerConfigs, useVisibleThreadShells } from "../state/
 import { useEnvironmentQuery } from "../state/query";
 import { useAtomCommand } from "../state/use-atom-command";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
-import { formatRelativeTimeLabel } from "../timestampFormat";
 import { cn } from "../lib/utils";
 import { ClaudeAI, OpenAI } from "./Icons";
 import { Button } from "./ui/button";
@@ -279,7 +275,7 @@ export function ExternalConversationImportDialog({
                         {conversation.title}
                       </span>
                       <span className="shrink-0 text-muted-foreground text-2xs">
-                        {formatRelativeTimeLabel(conversation.updatedAt)}
+                        {formatRelativeTimeLabel(conversation.updatedAt, m)}
                       </span>
                     </span>
                     <span className="mt-0.5 block truncate text-muted-foreground text-xs">

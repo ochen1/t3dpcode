@@ -1,12 +1,13 @@
 import {
   EventId,
   MessageId,
-  ModelSelection,
+  ProjectId,
   ThreadId,
   TurnId,
   TurnItemId,
-  type OrchestrationV2DomainEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -51,7 +52,7 @@ const decodeActivity = Schema.decodeUnknownOption(Activity);
 export const importForkTranscript = Effect.fn("importForkTranscript")(function* (
   threadId: ThreadId,
   modelSelection: ModelSelection,
-  projectId: import("@t3tools/contracts").ProjectId,
+  projectId: ProjectId,
 ) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{

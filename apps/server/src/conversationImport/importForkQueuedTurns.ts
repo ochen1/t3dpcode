@@ -1,11 +1,6 @@
-import {
-  ChatAttachment,
-  CommandId,
-  EventId,
-  MessageId,
-  ModelSelection,
-  ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, EventId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
