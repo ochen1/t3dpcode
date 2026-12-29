@@ -50,6 +50,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../config.ts";
@@ -232,12 +233,14 @@ export class TaskFolders extends Context.Service<
     /**
      * Removes nested checkouts before their parents. Teardown inspection must leave files in
      * place for the layout command. `forget` shrinks the record to what was kept. Otherwise
-     * the full record stays so the folder can be restored when its thread resumes.
+     * the full record stays so the folder can be restored when its thread resumes. Checkouts
+     * that are not on `resumeBranch`, that thread's branch, then come back on what they held.
      */
     readonly remove: (input: {
       readonly root: string;
       readonly force: boolean;
       readonly forget: boolean;
+      readonly resumeBranch?: string | null | undefined;
       /** Anything but permitted leaves the project's teardown command out. */
       readonly projectCommands: ProjectCommandsNow;
       readonly deleteBranch?: string | undefined;
@@ -1085,6 +1088,12 @@ const make = Effect.gen(function* () {
     const inspect = (checkout: TaskFolderCheckout, phase: "teardown" | "remove") =>
       input.inspect?.(checkout, phase) ??
       Effect.succeed({ keep: null, force: input.force, allowUntracked: false });
+    // A project's own layout command rebuilds every checkout on the thread's branch.
+    const resumeBranch =
+      input.resumeBranch !== undefined &&
+      (yield* worktreeLayout(taskFolder.projectRoot))?.create === undefined
+        ? input.resumeBranch
+        : undefined;
     // The project's own teardown goes first; what it leaves is removed below as usual. Only when
     // every checkout may go: the command cannot be told which ones to keep.
     const layout = laidOut
@@ -1142,7 +1151,7 @@ const make = Effect.gen(function* () {
         kept.push({ path: checkout.worktreePath, reason: keep });
         return false;
       }
-      return yield* removeCheckout(
+      const removal = removeCheckout(
         checkout,
         force,
         keepBranchIn.has(checkout.repositoryPath) ||
@@ -1150,6 +1159,11 @@ const make = Effect.gen(function* () {
           ? undefined
           : input.deleteBranch,
         allowUntracked,
+      );
+      return yield* (
+        resumeBranch === undefined
+          ? removal
+          : git.removeKeepingHead({ path: checkout.worktreePath, branch: resumeBranch }, removal)
       ).pipe(
         Effect.as(true),
         Effect.tap(() => Effect.sync(() => removed.push(checkout.worktreePath))),
@@ -1333,9 +1347,44 @@ const make = Effect.gen(function* () {
     function* (input) {
       const taskPlan = input.plan;
       const listFailed = fail("create", "Could not list branches");
-      const names = yield* branchNames(
-        taskPlan.repositories.map((repository) => repository.path),
-      ).pipe(Effect.mapError(listFailed));
+      const optional = new Set(taskPlan.optionalRepositories ?? []);
+      const leftOut: Array<{ name: string; path: string; detail: string }> = [];
+      let firstUnlisted: TaskFolderError | undefined;
+      const listings = yield* Effect.forEach(
+        taskPlan.repositories,
+        (repository) => {
+          const listing = git
+            .listLocalBranchNames(repository.path)
+            .pipe(Effect.mapError(fail("create", `Could not list branches in ${repository.name}`)));
+          // A folder holding only a bare repository and its worktrees passes for one until Git runs.
+          // A layout command checks out every repository itself, so it can leave none out.
+          return optional.has(repository.path) && !taskPlan.laysOutFolder
+            ? Effect.result(listing)
+            : Effect.map(listing, Result.succeed);
+        },
+        { concurrency: REPOSITORY_CONCURRENCY },
+      );
+      const repositories: ProjectTrackedFolder[] = [];
+      const names: ReadonlyArray<string>[] = [];
+      for (const [index, listing] of listings.entries()) {
+        const repository = taskPlan.repositories[index]!;
+        if (Result.isSuccess(listing)) {
+          repositories.push(repository);
+          names.push(listing.success);
+          continue;
+        }
+        const detail = failureDetail(listing.failure);
+        leftOut.push({ name: repository.name, path: repository.path, detail });
+        firstUnlisted ??= listing.failure;
+      }
+      if (!taskPlan.projectIsRepository && repositories.length === 0 && firstUnlisted !== undefined)
+        return yield* firstUnlisted;
+      for (const { path: repository, detail } of leftOut) {
+        yield* Effect.logWarning("Left a found repository out of a task folder", {
+          repository,
+          detail,
+        });
+      }
       const projectNames = taskPlan.projectIsRepository
         ? yield* git.listLocalBranchNames(taskPlan.projectRoot).pipe(Effect.mapError(listFailed))
         : [];
@@ -1375,7 +1424,7 @@ const make = Effect.gen(function* () {
       let layoutStarted = false;
       // Where this attempt may make the branch: none of them had it when listed.
       const branchMissingIn = new Set([
-        ...taskPlan.repositories
+        ...repositories
           .filter((_, index) => !names[index]!.includes(branch))
           .map((repository) => repository.path),
         ...(taskPlan.projectIsRepository && !projectNames.includes(branch)
@@ -1502,14 +1551,12 @@ const make = Effect.gen(function* () {
         let finished = 0;
         // Whatever the project put at a skipped path also stands for the repositories inside it.
         const skipped: string[] = [];
-        const optional = new Set(taskPlan.optionalRepositories ?? []);
-        const leftOut: Array<{ name: string; path: string; detail: string }> = [];
         let firstLeftOutCause: Cause.Cause<TaskFolderError> | undefined;
         // A repository inside another waits for the one that holds it.
         const levels = Map.groupBy(
-          taskPlan.repositories,
+          repositories,
           (repository) =>
-            taskPlan.repositories.filter(
+            repositories.filter(
               (other) =>
                 other.path !== repository.path && isWithinRoot(path, repository.path, other.path),
             ).length,
@@ -1556,7 +1603,7 @@ const make = Effect.gen(function* () {
                       input.onRepository?.({
                         name: repository.name,
                         done: finished,
-                        total: taskPlan.repositories.length,
+                        total: repositories.length,
                       }) ?? Effect.void
                     );
                   }),
