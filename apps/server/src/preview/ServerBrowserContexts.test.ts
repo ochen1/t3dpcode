@@ -158,6 +158,7 @@ describe("ServerBrowserContexts", () => {
     const pool = new ServerBrowserContexts({ ...options(), browserType });
     await pool.contextFor("default", "agent");
     const { args, ignoreDefaultArgs } = launches.launch.mock.calls[0]![0]!;
+    expect(args).toContain("--mute-audio");
     const isFeatures = (arg: string) => arg.startsWith("--disable-features=");
     const replaced = (ignoreDefaultArgs as string[]).filter(isFeatures);
     expect(replaced).toEqual([expect.stringContaining("Translate")]);
